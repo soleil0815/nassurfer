@@ -30,7 +30,7 @@ fi
 echo "Tests …"
 (cd "$ROOT/cgi" && go vet ./... && go test ./...)
 
-if [ ! -x "$CHROMIUM_DIR/chromium" ]; then
+if [ ! -x "$CHROMIUM_DIR/chromium" ] || [ ! -s "$CHROMIUM_DIR/VERSION" ]; then
     "$ROOT/tools/prepare-chromium.sh" "$CHROMIUM_DIR"
 fi
 

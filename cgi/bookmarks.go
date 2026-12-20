@@ -91,6 +91,25 @@ func (d *daemon) bookmarks(w http.ResponseWriter, r *http.Request, id identity) 
 			writeJSON(w, 400, map[string]any{"success": false, "error": "url"})
 			return
 		}
+		if req.Op == "rename" {
+			found := false
+			for i := range list {
+				if list[i].URL == u {
+					list[i].Title = cleanTitle(req.Title, u)
+					found = true
+				}
+			}
+			if !found {
+				writeJSON(w, 404, map[string]any{"success": false, "error": "missing"})
+				return
+			}
+			if err := saveBookmarks(id.User, list); err != nil {
+				writeJSON(w, 500, map[string]any{"success": false})
+				return
+			}
+			writeJSON(w, 200, map[string]any{"success": true, "items": list})
+			return
+		}
 		keep := list[:0]
 		for _, b := range list {
 			if b.URL != u {

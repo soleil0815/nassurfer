@@ -105,8 +105,12 @@ Gut zu wissen:
 - **Tabs:** `+` öffnet einen neuen Tab, `✕` (oder ein Klick mit dem Mausrad) schließt ihn.
   Links, die ein neues Fenster öffnen, erscheinen als neuer Tab. Bis zu 12 Tabs.
 - **Favoriten:** `☆` merkt sich die aktuelle Seite, `★ Favoriten` listet sie auf. Sie
-  stehen auch auf der Startseite. Favoriten liegen pro DSM-Benutzer auf der NAS und sind
-  deshalb auf jedem Gerät da.
+  stehen auch auf der Startseite; dort benennt `✎` sie um und `✕` entfernt sie (auch
+  über `★ Favoriten → Favoriten umbenennen oder entfernen`). Favoriten liegen pro
+  DSM-Benutzer auf der NAS und sind deshalb auf jedem Gerät da.
+- **Auswahllisten** (`<select>`) klappen als Liste direkt in der Seite auf – Chromium auf
+  der NAS hat keinen Bildschirm für sein eigenes Aufklappfenster. Maus, Pfeiltasten, Enter,
+  Esc und Tippen eines Anfangsbuchstabens funktionieren.
 - **Downloads** landen zuerst auf der NAS; NASsurfer fragt dann, ob du sie auf deinem
   Gerät speichern willst. `⬇` listet die Downloads der aktuellen Sitzung, damit du sie
   erneut speichern kannst. Datei-Uploads laufen umgekehrt.
@@ -196,6 +200,8 @@ test/e2e/run.sh dist/NASsurfer-x86_64-<version>.spk
   Bildschirmen leicht unscharf wirken.
 - Es fühlt sich an wie eine Fernsteuerung: Es gibt eine kurze Verzögerung, besonders
   über langsame Verbindungen.
+- Auswahlfenster für Datums-, Uhrzeit- und Farbfelder erscheinen nicht; den Wert dann
+  direkt ins Feld tippen.
 
 ## Haftungsausschluss
 
