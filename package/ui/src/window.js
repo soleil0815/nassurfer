@@ -4,6 +4,9 @@ Ext.ns("SYNO.SDS.NASsurfer");
 
 (function () {
     var BASE = "/webman/3rdparty/NASsurfer/";
+    // Paketversion (setzt build.sh ein): neue Adresse je Version, damit der
+    // Browser nach einem Update nicht die alte Startseite aus dem Zwischenspeicher zeigt
+    var UI_VERSION = "@VERSION@";
     var RECENT_KEY = "NASsurfer.recent";
 
     var L = {
@@ -193,7 +196,7 @@ Ext.ns("SYNO.SDS.NASsurfer");
 
         showStart: function (keepBrowser) {
             var data = { lang: lang(), favs: this.favs || [] };
-            this.start.src = BASE + "start.html#" + encodeURIComponent(JSON.stringify(data));
+            this.start.src = BASE + "start.html?v=" + encodeURIComponent(UI_VERSION) + "#" + encodeURIComponent(JSON.stringify(data));
             this.start.style.display = "block";
             if (!keepBrowser) { this.urlField.setValue(""); }
         },

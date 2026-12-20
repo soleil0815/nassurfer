@@ -46,7 +46,14 @@ cp "$work/pkg/bin/nassurfer" "$work/pkg/ui/browser.cgi"
 # Oberfläche: Browser-Kern + DSM-Fenster zu einer Datei
 for f in config start.html; do cp "$ROOT/package/ui/$f" "$work/pkg/ui/"; done
 cp -R "$ROOT/package/ui/images" "$ROOT/package/ui/texts" "$work/pkg/ui/"
-cat "$ROOT/package/ui/src/client.js" "$ROOT/package/ui/src/window.js" > "$work/pkg/ui/app.js"
+cat "$ROOT/package/ui/src/client.js" "$ROOT/package/ui/src/window.js" |
+    sed "s/@VERSION@/$VERSION/g" > "$work/pkg/ui/app.js"
+# Version auch in der App-Beschreibung: DSM lädt app.js damit nach einem Update neu
+sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$VERSION\"/" "$work/pkg/ui/config"
+if grep -q "@VERSION@" "$work/pkg/ui/app.js" || ! grep -q "\"version\": \"$VERSION\"" "$work/pkg/ui/config"; then
+    echo "Version nicht in app.js/config eingesetzt" >&2
+    exit 1
+fi
 
 cp -R "$CHROMIUM_DIR" "$work/pkg/chromium"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$work/pkg/"
