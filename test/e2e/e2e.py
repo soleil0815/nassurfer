@@ -119,6 +119,29 @@ async def run(chrome, var_dir):
         st = await wait_state(pg, lambda s: len(s.get("tabs", [])) == 2)
         check("Tab schließen", len(st.get("tabs", [])) == 2, st.get("tabs"))
 
+        print("Auswahlliste")
+        await nav(pg, DEV + "/select/")
+        await wait_state(pg, lambda s: s.get("title") == "SEL")
+        await asyncio.sleep(0.5)
+        await pg.mouse.click(ox + 60, oy + 25)      # Liste aufklappen
+        await asyncio.sleep(0.6)
+        await pg.mouse.click(ox + 60, oy + 123)     # dritter Eintrag: Gamma
+        st = await wait_state(pg, lambda s: (s.get("title") or "").startswith("S:"))
+        check("Auswahlliste mit der Maus", st.get("title") == "S:c", st.get("title"))
+        await pg.mouse.click(ox + 60, oy + 25)
+        await asyncio.sleep(0.6)
+        await pg.keyboard.press("ArrowDown")         # Delta ist gesperrt → Epsilon
+        await pg.keyboard.press("Enter")
+        st = await wait_state(pg, lambda s: s.get("title") == "S:e")
+        check("Auswahlliste mit der Tastatur, gesperrte Einträge übersprungen", st.get("title") == "S:e", st.get("title"))
+        await pg.mouse.click(ox + 60, oy + 25)
+        await asyncio.sleep(0.6)
+        await pg.keyboard.press("Escape")
+        await pg.mouse.click(ox + 60, oy + 62)     # wäre "Alpha", Liste ist aber zu
+        await asyncio.sleep(0.8)
+        st = await pg.evaluate("window.__st") or {}
+        check("Auswahlliste schließt mit Esc", st.get("title") == "S:e", st.get("title"))
+
         print("Downloads und Uploads")
         await nav(pg, DEV + "/kb/")
         await wait_state(pg, lambda s: s.get("title") == "KB")

@@ -22,6 +22,9 @@
   .row .u { color:var(--muted); font-size:12px; margin-left:8px; }
   button.del { all:unset; cursor:pointer; padding:11px 14px; color:var(--muted); }
   button.del:hover, button.del:focus-visible { color:#c0392b; background:#fbeeee; }
+  button.ren { all:unset; cursor:pointer; padding:11px 10px; color:var(--muted); }
+  button.ren:hover, button.ren:focus-visible { color:#1f6fd1; background:#eef4fc; }
+  input.ren { flex:1; font:inherit; margin:6px 0 6px 14px; padding:5px 8px; border:1px solid #1f6fd1; border-radius:6px; outline:none; min-width:0; }
   .tips li { padding:11px 16px; color:var(--ink); }
   .tips b { font-weight:600; }
   .note { margin-top:28px; font-size:12.5px; color:var(--muted); }
@@ -50,7 +53,7 @@
   var de = /^(ger|deu|de)/.test(String(data.lang || ""));
   var t = de ? {
     lead: "Ein echter Browser (Chromium), der auf deiner NAS läuft – für Router, Drucker, Proxmox & Co., wenn gerade kein VPN geht.",
-    tips: "So geht's", fav: "Favoriten", del: "Aus Favoriten entfernen",
+    tips: "So geht's", fav: "Favoriten", del: "Aus Favoriten entfernen", ren: "Umbenennen",
     tip: [
       "<b>Adresse oben eingeben</b> und Enter drücken, z. B. <b>192.168.1.1</b> oder <b>https://nextcloud.lan</b>.",
       "Ohne http:// oder https:// wird <b>http://</b> verwendet.",
@@ -62,7 +65,7 @@
     src: "NASsurfer ist freie Software unter der AGPL-3.0. Quellcode: https://github.com/soleil0815/nassurfer"
   } : {
     lead: "A real browser (Chromium) running on your NAS – for routers, printers, Proxmox & co. when no VPN is available.",
-    tips: "How it works", fav: "Favorites", del: "Remove from favorites",
+    tips: "How it works", fav: "Favorites", del: "Remove from favorites", ren: "Rename",
     tip: [
       "<b>Type an address above</b> and press Enter, e.g. <b>192.168.1.1</b> or <b>https://nextcloud.lan</b>.",
       "Without http:// or https://, <b>http://</b> is used.",
@@ -102,9 +105,36 @@
         b.addEventListener("click", function () { parent.postMessage({ __bs: 1, type: "go", url: f.url }, "*"); });
         x.className = "del"; x.type = "button"; x.textContent = "✕"; x.title = t.del; x.setAttribute("aria-label", t.del);
         x.addEventListener("click", function () { parent.postMessage({ __bs: 1, type: "unfav", url: f.url }, "*"); });
-        row.appendChild(b); row.appendChild(x); li.appendChild(row); fl.appendChild(li);
+        var r = document.createElement("button");
+        r.className = "ren"; r.type = "button"; r.textContent = "✎"; r.title = t.ren; r.setAttribute("aria-label", t.ren);
+        r.addEventListener("click", function () { editTitle(row, b, f); });
+        row.appendChild(b); row.appendChild(r); row.appendChild(x); li.appendChild(row); fl.appendChild(li);
       });
     }
+  }
+  // Favorit umbenennen: Eingabefeld statt Titel, Enter speichert, Esc bricht ab
+  function editTitle(row, link, f) {
+    var inp = document.createElement("input");
+    inp.className = "ren"; inp.type = "text"; inp.maxLength = 120;
+    inp.value = f.title || ""; inp.setAttribute("aria-label", t.ren);
+    var done = false;
+    function finish(save) {
+      if (done) { return; }
+      done = true;
+      var v = inp.value.trim();
+      if (save && v && v !== f.title) {
+        parent.postMessage({ __bs: 1, type: "renamefav", url: f.url, title: v }, "*");
+        link.querySelector(".t").textContent = v;
+      }
+      row.replaceChild(link, inp);
+    }
+    inp.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); finish(true); }
+      if (e.key === "Escape") { e.preventDefault(); finish(false); }
+    });
+    inp.addEventListener("blur", function () { finish(true); });
+    row.replaceChild(inp, link);
+    inp.focus(); inp.select();
   }
   renderLists();
   window.addEventListener("hashchange", renderLists);

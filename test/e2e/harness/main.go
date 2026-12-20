@@ -55,6 +55,9 @@ func main() {
 <a id=d href="/dl">download</a>
 <input id=f type=file onchange="document.title='F:'+this.files[0].name+':'+this.files[0].size">
 </body></html>`)
+	page("/select/", `<html><head><title>SEL</title><style>body{margin:0}select{position:absolute;left:10px;top:10px;width:200px;height:30px;font:16px/1 sans-serif}</style></head><body>
+<select id=s onchange="document.title='S:'+this.value"><option value=a>Alpha<option value=b>Beta<option value=c>Gamma<option value=d disabled>Delta<option value=e>Epsilon</select>
+</body></html>`)
 	page("/popup", `<html><head><title>Popup-Seite</title></head><body>neu</body></html>`)
 	page("/pw/", `<html><head><title>PW</title><style>body{margin:0}input,button{position:absolute;left:10px;width:250px;height:30px}#u{top:10px}#p{top:60px}#s{top:110px}</style></head><body>
 <form method=post action="/pw/ok"><input id=u name=user autocomplete=username><input id=p name=pass type=password autocomplete=current-password><button id=s>Login</button></form></body></html>`)

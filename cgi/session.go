@@ -4,6 +4,7 @@ package main
 
 import (
 	"crypto/sha256"
+	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -22,6 +23,9 @@ import (
 	"syscall"
 	"time"
 )
+
+//go:embed selectpicker.js
+var selectPickerJS string
 
 // Pfade (für Tests per Umgebung überschreibbar)
 func chromiumBin() string {
@@ -396,6 +400,10 @@ func (s *session) attach(targetID string) error {
 	s.c.call(sid, "Network.enable", map[string]any{"maxTotalBufferSize": 0, "maxResourceBufferSize": 0}, nil)
 	s.applyPrefsTo(sid)
 	s.c.call(sid, "Page.setInterceptFileChooserDialog", map[string]any{"enabled": true}, nil)
+	// Auswahllisten in der Seite aufklappen (das echte Aufklappfenster fehlt im Bild).
+	// Eigene, abgeschottete Welt: Seiten-Skripte können es weder sehen noch ändern.
+	s.c.call(sid, "Page.addScriptToEvaluateOnNewDocument", map[string]any{
+		"source": selectPickerJS, "worldName": "nassurfer", "runImmediately": true}, nil)
 	t := &tab{n: tabCounter.Add(1), targetID: targetID, sessionID: sid}
 	// Adresse und Titel nachholen: Chromium meldet sie oft, bevor der Tab angehängt ist
 	var ti struct {

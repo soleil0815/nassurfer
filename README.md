@@ -104,8 +104,11 @@ Good to know:
 - **Tabs:** `+` opens a new tab, `✕` (or a middle click) closes it. Links that open a
   new window appear as a new tab. Up to 12 tabs.
 - **Favorites:** `☆` saves the current page, `★ Favorites` lists them. They are also shown
-  on the start page. Favorites are stored per DSM user on the NAS, so they are available
-  on every device.
+  on the start page, where `✎` renames and `✕` removes them (also reachable via
+  `★ Favorites → Rename or remove favorites`). Favorites are stored per DSM user on the
+  NAS, so they are available on every device.
+- **Drop-down lists** (`<select>`) open as a list inside the page – Chromium on the NAS has
+  no screen for its own pop-up. Mouse, arrow keys, Enter, Esc and typing a letter work.
 - **Downloads** are first saved on the NAS; NASsurfer then asks whether to save them on
   your device. `⬇` lists the downloads of the current session so you can save them again.
   File uploads go the other way.
@@ -191,6 +194,8 @@ test/e2e/run.sh dist/NASsurfer-x86_64-<version>.spk
 - The picture is transferred in normal resolution and can look slightly soft on
   high-DPI screens.
 - It feels like a remote session: there is a short delay, especially over slow connections.
+- Pop-up pickers for date, time and color fields do not appear; type the value into the
+  field instead.
 
 ## Disclaimer
 

@@ -40,6 +40,18 @@ func TestBookmarks(t *testing.T) {
 	if c, _ := call("POST", `{"op":"add","url":"file:///etc/passwd"}`); c != 400 {
 		t.Errorf("file url accepted: %d", c)
 	}
+	// Umbenennen: Titel ändern, Reihenfolge bleibt
+	_, items = call("POST", `{"op":"rename","url":"https://pve:8006/","title":"  Mein\tProxmox "}`)
+	if len(items) != 2 || items[0].URL != "http://192.168.0.1" || items[1].Title != "Mein Proxmox" {
+		t.Errorf("rename: %+v", items)
+	}
+	_, items = call("POST", `{"op":"rename","url":"https://pve:8006/","title":""}`) // leer → Adresse
+	if items[1].Title != "https://pve:8006/" {
+		t.Errorf("rename empty: %+v", items)
+	}
+	if c, _ := call("POST", `{"op":"rename","url":"http://gibt-es-nicht/","title":"x"}`); c != 404 {
+		t.Errorf("rename missing: %d", c)
+	}
 	_, items = call("POST", `{"op":"remove","url":"https://pve:8006/"}`)
 	if len(items) != 1 {
 		t.Errorf("remove: %+v", items)

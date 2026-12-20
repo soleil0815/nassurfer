@@ -21,7 +21,7 @@ Ext.ns("SYNO.SDS.NASsurfer");
             e_state: "NASsurfer konnte keinen privaten Arbeitsordner anlegen.",
             e_stopped: "NASsurfer ist im Paket-Zentrum gestoppt.",
             e_net: "Keine Antwort von der NAS.", e_url: "Diese Adresse ist ungültig. Erlaubt sind http:// und https://.",
-            fav: "Favoriten", favadd: "Zu Favoriten hinzufügen", favdel: "Aus Favoriten entfernen", favnone: "Noch keine Favoriten – mit ☆ hinzufügen.",
+            fav: "Favoriten", favadd: "Zu Favoriten hinzufügen", favdel: "Aus Favoriten entfernen", favnone: "Noch keine Favoriten – mit ☆ hinzufügen.", favedit: "✎ Favoriten umbenennen oder entfernen …",
             dls: "Downloads", dlnone: "Noch keine Downloads in dieser Sitzung.", newtab: "Neuer Tab", closetab: "Tab schließen",
             tablimit: "Mehr als {0} Tabs gehen nicht. Schließe einen Tab.",
             upd: "Automatische Updates einrichten",
@@ -41,7 +41,7 @@ Ext.ns("SYNO.SDS.NASsurfer");
             e_state: "NASsurfer could not create its private working folder.",
             e_stopped: "NASsurfer is stopped in Package Center.",
             e_net: "The NAS did not respond.", e_url: "This address is not valid. Only http:// and https:// are allowed.",
-            fav: "Favorites", favadd: "Add to favorites", favdel: "Remove from favorites", favnone: "No favorites yet – add one with ☆.",
+            fav: "Favorites", favadd: "Add to favorites", favdel: "Remove from favorites", favnone: "No favorites yet – add one with ☆.", favedit: "✎ Rename or remove favorites …",
             dls: "Downloads", dlnone: "No downloads in this session yet.", newtab: "New tab", closetab: "Close tab",
             tablimit: "No more than {0} tabs. Please close a tab.",
             upd: "Set up automatic updates",
@@ -174,6 +174,7 @@ Ext.ns("SYNO.SDS.NASsurfer");
                 if (e.source !== me.start.contentWindow || !e.data || e.data.__bs !== 1) { return; }
                 if (e.data.type === "go" && typeof e.data.url === "string") { me.navigate(e.data.url); }
                 if (e.data.type === "unfav" && typeof e.data.url === "string") { me.removeFav(e.data.url); }
+                if (e.data.type === "renamefav" && typeof e.data.url === "string" && typeof e.data.title === "string") { me.renameFav(e.data.url, e.data.title); }
             };
             window.addEventListener("message", me.onMsg);
             me.fitAddressBar(me.getWidth());
@@ -362,6 +363,12 @@ Ext.ns("SYNO.SDS.NASsurfer");
                 .then(function (j) { if (j && j.success) { me.setFavs(j.items); } }, function () {});
         },
 
+        renameFav: function (url, title) {
+            var me = this;
+            me.api("bookmarks", "POST", { op: "rename", url: url, title: title })
+                .then(function (j) { if (j && j.success) { me.setFavs(j.items); } }, function () {});
+        },
+
         fillFavMenu: function (m) {
             var me = this;
             m.removeAll();
@@ -372,6 +379,7 @@ Ext.ns("SYNO.SDS.NASsurfer");
             me.favs.forEach(function (f) {
                 m.add({ text: esc(f.title || f.url), tooltip: f.url, handler: function () { me.navigate(f.url); } });
             });
+            m.add({ text: esc(T("favedit")), handler: function () { me.showStart(true); } });
         },
 
         // ---- Downloads -----------------------------------------------------
