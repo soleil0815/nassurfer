@@ -10,6 +10,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -169,12 +170,70 @@ func verifyViaDSM(tok string) (identity, bool) {
 type manager struct {
 	mu       sync.Mutex
 	sessions map[string]*session
-	starting map[string]chan struct{}
+	starting map[string]chan struct{}        // Benutzer, deren Browser gerade startet oder endet
+	windows  map[string]map[string]time.Time // Benutzer → offene Fenster → zuletzt gemeldet
+	closed   map[string]time.Time            // geschlossene Fenster (Benutzer + Kennung)
 }
 
-func (m *manager) get(user string, pr prefs) (*session, error) {
+// Ein Fenster meldet sich alle paar Sekunden; länger still heißt: nicht mehr da
+const windowAlive = 30 * time.Second
+
+func newManager() *manager {
+	return &manager{sessions: map[string]*session{}, starting: map[string]chan struct{}{},
+		windows: map[string]map[string]time.Time{}, closed: map[string]time.Time{}}
+}
+
+// seen merkt sich ein offenes Fenster (verspätete Anfragen geschlossener zählen nicht).
+func (m *manager) seen(user, win string) {
+	if win == "" {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.closed[user+"\x00"+win]; ok {
+		return
+	}
+	if m.windows[user] == nil {
+		m.windows[user] = map[string]time.Time{}
+	}
+	m.windows[user][win] = timeNow()
+}
+
+// closeWindow meldet ein Fenster ab und sagt, ob es das letzte war.
+func (m *manager) closeWindow(user, win string) (last bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := timeNow()
+	if win != "" {
+		m.closed[user+"\x00"+win] = now
+		delete(m.windows[user], win)
+	}
+	for k, t := range m.closed {
+		if now.Sub(t) > time.Hour {
+			delete(m.closed, k)
+		}
+	}
+	for w, t := range m.windows[user] {
+		if now.Sub(t) <= windowAlive {
+			return false
+		}
+		delete(m.windows[user], w)
+	}
+	delete(m.windows, user)
+	return true
+}
+
+var errWindowClosed = errors.New("fenster geschlossen")
+
+// get liefert die Sitzung des Benutzers und startet den Browser bei Bedarf –
+// aber nie für ein Fenster, das inzwischen geschlossen wurde.
+func (m *manager) get(user, win string, pr prefs) (*session, error) {
 	for {
 		m.mu.Lock()
+		if _, gone := m.closed[user+"\x00"+win]; gone && win != "" {
+			m.mu.Unlock()
+			return nil, errWindowClosed
+		}
 		if s := m.sessions[user]; s != nil {
 			s.mu.Lock()
 			dead := s.dead
@@ -217,19 +276,39 @@ func (m *manager) get(user string, pr prefs) (*session, error) {
 	}
 }
 
-func (m *manager) drop(user string, wipe bool) {
+// drop beendet den Browser eines Benutzers und löscht alles außer den
+// Favoriten. Ein gleichzeitiger Neustart wartet, bis aufgeräumt ist.
+func (m *manager) drop(user string) error {
 	m.mu.Lock()
+	for m.starting[user] != nil {
+		ch := m.starting[user]
+		m.mu.Unlock()
+		<-ch
+		m.mu.Lock()
+	}
 	s := m.sessions[user]
 	delete(m.sessions, user)
+	ch := make(chan struct{})
+	m.starting[user] = ch
 	m.mu.Unlock()
+
 	if s != nil {
 		s.kill()
 	}
 	k := userKey(user)
-	os.RemoveAll(filepath.Join(varDir(), "sessions", k))
-	if wipe {
-		os.RemoveAll(filepath.Join(varDir(), "profiles", k))
+	err := wipeDir(filepath.Join(varDir(), "profiles", k))
+	if e := wipeDir(filepath.Join(varDir(), "sessions", k)); err == nil {
+		err = e
 	}
+	if err != nil {
+		log.Printf("aufräumen für %s: %v", user, err)
+	}
+
+	m.mu.Lock()
+	delete(m.starting, user)
+	m.mu.Unlock()
+	close(ch)
+	return err
 }
 
 func (m *manager) reap() {
@@ -246,7 +325,7 @@ func (m *manager) reap() {
 		m.mu.Unlock()
 		for _, u := range idle {
 			log.Printf("beende ungenutzte Sitzung von %s", u)
-			m.drop(u, false)
+			m.drop(u)
 		}
 	}
 }
@@ -274,7 +353,11 @@ func runDaemon() {
 	log.SetFlags(log.LstdFlags)
 	log.SetPrefix("nassurfer: ")
 	os.MkdirAll(varDir(), 0o700)
-	d := &daemon{v: &verifier{cache: map[string]cachedID{}}, m: &manager{sessions: map[string]*session{}, starting: map[string]chan struct{}{}}}
+	d := &daemon{v: &verifier{cache: map[string]cachedID{}}, m: newManager()}
+	// Reste nach Stromausfall oder Absturz und Profile älterer Versionen
+	if err := wipeDir(filepath.Join(varDir(), "profiles")); err != nil {
+		log.Printf("alte Profile nicht gelöscht: %v", err)
+	}
 	go d.m.reap()
 
 	mux := http.NewServeMux()
@@ -287,12 +370,20 @@ func runDaemon() {
 	mux.HandleFunc("/bookmarks", d.authNoSession(d.bookmarks))
 	mux.HandleFunc("/downloads", d.authNoSession(d.downloads))
 	mux.HandleFunc("/reset", d.authNoSession(func(w http.ResponseWriter, r *http.Request, id identity) {
-		d.m.drop(id.User, true)
-		writeJSON(w, 200, map[string]any{"success": true})
+		d.dropped(w, d.m.drop(id.User))
 	}))
 	mux.HandleFunc("/stop", d.authNoSession(func(w http.ResponseWriter, r *http.Request, id identity) {
-		d.m.drop(id.User, false)
-		writeJSON(w, 200, map[string]any{"success": true})
+		d.m.closeWindow(id.User, r.URL.Query().Get("win"))
+		d.dropped(w, d.m.drop(id.User))
+	}))
+	// Fenster geschlossen: Browser beenden, außer ein anderes Fenster des
+	// Benutzers (z. B. auf einem zweiten Gerät) ist noch offen
+	mux.HandleFunc("/close", d.authNoSession(func(w http.ResponseWriter, r *http.Request, id identity) {
+		var err error
+		if d.m.closeWindow(id.User, r.URL.Query().Get("win")) {
+			err = d.m.drop(id.User)
+		}
+		d.dropped(w, err)
 	}))
 
 	addr := os.Getenv("BS_LISTEN")
@@ -321,6 +412,14 @@ func runDaemon() {
 	}
 }
 
+func (d *daemon) dropped(w http.ResponseWriter, err error) {
+	if err != nil {
+		writeJSON(w, 500, map[string]any{"success": false, "error": "wipe"})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"success": true})
+}
+
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
@@ -341,7 +440,17 @@ func (d *daemon) authNoSession(h func(http.ResponseWriter, *http.Request, identi
 func (d *daemon) auth(h func(http.ResponseWriter, *http.Request, *session)) http.HandlerFunc {
 	return d.authNoSession(func(w http.ResponseWriter, r *http.Request, id identity) {
 		q := r.URL.Query()
-		s, err := d.m.get(id.User, parsePrefs(q.Get("lang"), q.Get("tz")))
+		win := q.Get("win")
+		if len(win) > 64 {
+			writeJSON(w, 400, map[string]any{"success": false, "error": "win"})
+			return
+		}
+		d.m.seen(id.User, win)
+		s, err := d.m.get(id.User, win, parsePrefs(q.Get("lang"), q.Get("tz")))
+		if err == errWindowClosed {
+			writeJSON(w, 410, map[string]any{"success": false, "error": "closed"})
+			return
+		}
 		if err != nil {
 			writeJSON(w, 503, map[string]any{"success": false, "error": "start", "detail": err.Error()})
 			return

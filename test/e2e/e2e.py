@@ -13,6 +13,7 @@ import asyncio
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -232,6 +233,64 @@ async def run(chrome, var_dir):
             check(f"Neuer Tab: Sprache {loc}", (st.get("title") or "").startswith(want), st.get("title"))
             await ctx.close()
 
+        print("Schließen löscht alles außer Favoriten")
+        def left():
+            d = os.path.join(var_dir, "profiles")
+            running = subprocess.run(["pgrep", "-f", "target/chromium/chromium"], capture_output=True).stdout.split()
+            return (os.listdir(d) if os.path.isdir(d) else []) + [b.decode() for b in running]
+
+        async def gone(timeout=12):
+            t = time.time()
+            while left() and time.time() - t < timeout:
+                await asyncio.sleep(0.2)
+            await asyncio.sleep(2)  # darf auch nicht wieder anlaufen
+            return left()
+
+        async def login(pg, n):
+            await nav(pg, DEV + "/login/?" + n)
+            st = await wait_state(pg, lambda s: (s.get("url") or "").endswith("?" + n) and (s.get("title") or "").startswith("LOGIN:"))
+            return st.get("title")
+
+        await asyncio.sleep(1)
+        ctx, pg = await open_page(browser)
+        await api(pg, "bookmarks", {"op": "add", "url": "http://bleibt.lan/", "title": "Bleibt"})
+        first = await login(pg, "a1")
+        again = await login(pg, "a2")
+        check("Anmeldung gilt, solange das Fenster offen ist", again == "LOGIN:bekannt", (first, again))
+
+        ctx2, pg2 = await open_page(browser)
+        await wait_state(pg2, lambda s: s.get("url"))
+        await pg2.evaluate("window.__c.destroy()")
+        await asyncio.sleep(2)
+        t = await login(pg, "a3")
+        check("Zweites Fenster schließen stört das erste nicht", t == "LOGIN:bekannt", t)
+        await ctx2.close()
+
+        await pg.evaluate("window.__c.destroy()")
+        rest = await gone()
+        check("Fenster schließen beendet Chromium und löscht das Profil", not rest, rest)
+        await ctx.close()
+
+        ctx, pg = await open_page(browser)
+        t = await login(pg, "b1")
+        check("Nach dem Schließen ist man abgemeldet", t == "LOGIN:neu", t)
+        _, j = await api(pg, "bookmarks")
+        check("Favoriten bleiben erhalten", any(f["title"] == "Bleibt" for f in j["items"]), j)
+        await pg.goto("about:blank")  # DSM-Seite verlassen
+        rest = await gone()
+        check("DSM verlassen beendet Chromium und löscht das Profil", not rest, rest)
+        await ctx.close()
+
+        # Fenster schließen und sofort wieder öffnen
+        ctx, pg = await open_page(browser)
+        await login(pg, "c1")
+        await pg.evaluate("window.__c.destroy()")
+        ctx2, pg2 = await open_page(browser)
+        t = await login(pg2, "c2")
+        check("Sofort wieder öffnen startet einen leeren Browser", t == "LOGIN:neu", t)
+        # bleibt offen: das Stoppen des Pakets muss ebenfalls aufräumen
+        await login(pg2, "c3")
+
         await browser.close()
 
     # Passwort darf nirgends im Profil stehen (Dienst vorher beenden, damit alles geschrieben ist)
@@ -277,6 +336,8 @@ def main():
         check("Passwort nicht im Browser-Profil gespeichert", leak is None, leak)
         left = history_left(a.var)
         check("Kein Verlauf im Browser-Profil", not left, left)
+        d = os.path.join(a.var, "profiles")
+        check("Kein Browser-Profil übrig", not os.path.isdir(d) or not os.listdir(d))
     else:
         asyncio.run(run(a.chrome, a.var))
     failed = [r for r in results if not r[1]]

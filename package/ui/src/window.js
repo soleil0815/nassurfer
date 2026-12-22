@@ -13,8 +13,8 @@ Ext.ns("SYNO.SDS.NASsurfer");
         ger: {
             back: "Zurück", forward: "Vor", reload: "Neu laden", stop: "Laden abbrechen", home: "Startseite",
             go: "Öffnen", address: "Adresse eingeben, z. B. 192.168.1.1 oder https://pve.lan:8006",
-            more: "Mehr", reset: "Anmeldungen löschen", quit: "Browser beenden (Speicher freigeben)",
-            resetq: "Alle Cookies und Anmeldungen dieses Browsers löschen?", resetdone: "Gelöscht.",
+            more: "Mehr", reset: "Anmeldungen löschen", quit: "Browser beenden und alles löschen",
+            resetq: "Alle Cookies und Anmeldungen löschen? Offene Tabs werden geschlossen, Favoriten bleiben.", resetdone: "Gelöscht.",
             error: "NASsurfer", starting: "Browser startet …", loading: "Lädt …", offline: "Verbindung gestört",
             dlrun: "Download läuft: ", dldone: "Download fertig", save: "Speichern",
             upload: "Datei hochladen", uploadmsg: "Die Seite möchte eine Datei von deinem Rechner.", choose: "Dateien wählen …",
@@ -33,8 +33,8 @@ Ext.ns("SYNO.SDS.NASsurfer");
         enu: {
             back: "Back", forward: "Forward", reload: "Reload", stop: "Stop", home: "Start page",
             go: "Go", address: "Enter an address, e.g. 192.168.1.1 or https://pve.lan:8006",
-            more: "More", reset: "Delete sign-ins", quit: "Quit browser (free memory)",
-            resetq: "Delete all cookies and sign-ins of this browser?", resetdone: "Deleted.",
+            more: "More", reset: "Delete sign-ins", quit: "Quit browser and delete everything",
+            resetq: "Delete all cookies and sign-ins? Open tabs are closed, favorites are kept.", resetdone: "Deleted.",
             error: "NASsurfer", starting: "Starting browser …", loading: "Loading …", offline: "Connection problem",
             dlrun: "Downloading: ", dldone: "Download finished", save: "Save",
             upload: "Upload file", uploadmsg: "The page wants a file from your computer.", choose: "Choose files …",
@@ -467,12 +467,14 @@ Ext.ns("SYNO.SDS.NASsurfer");
         quitBrowser: function () {
             var me = this;
             if (!me.client) { return; }
-            me.client.api("stop").then(function () {
-                me.client.destroy();
-                me.client = null;
-                me.showStart(false);
-                me.setStatus("");
-            });
+            var c = me.client;
+            me.client = null;
+            // erst abmelden, damit keine laufende Abfrage den Browser neu startet
+            c.close("stop").catch(function () {});
+            c.destroy();
+            me.renderTabs([]);
+            me.showStart(false);
+            me.setStatus("");
         },
 
         // ---- Anmeldung bei der NAS ------------------------------------------

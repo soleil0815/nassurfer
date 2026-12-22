@@ -23,6 +23,7 @@ var relayOps = map[string]string{
 	"upload":    "POST",
 	"reset":     "POST",
 	"stop":      "POST",
+	"close":     "POST",
 }
 
 var relayClient = &http.Client{Timeout: 10 * time.Minute}
