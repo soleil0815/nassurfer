@@ -146,6 +146,13 @@ DSM-Fenster (Canvas, Tastatur)  ──►  browser.cgi (prüft die DSM-Anmeldung
 
 ## Sicherheit
 
+> **DSM aus dem Internet erreichbar machen?** Besser nicht – ein VPN ist sicherer. Wenn du
+> es trotzdem machst, dann nur mit **Zwei-Faktor-Authentifizierung** für jedes
+> Administratorkonto und mit eingeschalteter **automatischer Blockierung** (sperrt
+> IP-Adressen nach fehlgeschlagenen Anmeldungen), beides unter *Systemsteuerung →
+> Sicherheit*. Wer als Administrator in DSM hineinkommt, erreicht über NASsurfer dein
+> internes Netz.
+
 - Nur Mitglieder der Gruppe **administrators** können NASsurfer benutzen. Ein Browser auf
   der NAS erreicht alles, was die NAS erreicht.
 - Der Dienst lauscht nur auf `127.0.0.1`; Chromium wird über eine Pipe gesteuert, nicht
