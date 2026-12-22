@@ -142,6 +142,12 @@ DSM window (canvas, keyboard)  ──►  browser.cgi (checks the DSM sign-in, i
 
 ## Security
 
+> **Making DSM reachable from the internet?** It is better not to – a VPN is safer. If you
+> do it anyway, then only with **2-factor authentication** for every administrator account
+> and with **Auto Block** (blocks IP addresses after failed sign-ins) switched on, both
+> under *Control Panel → Security*. Anyone who gets into DSM as an administrator can use
+> NASsurfer to reach your internal network.
+
 - Only members of the **administrators** group can use NASsurfer. A browser on the NAS
   can reach everything the NAS can reach.
 - The daemon only listens on `127.0.0.1`; Chromium is controlled through a pipe, not
