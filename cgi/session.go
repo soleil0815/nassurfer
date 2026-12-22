@@ -176,19 +176,15 @@ func writeFontsConf() (string, error) {
 }
 
 func (s *session) start() error {
-	for _, d := range []string{s.profile, s.work} {
-		if err := os.MkdirAll(d, 0o700); err != nil {
-			return err
-		}
+	if err := os.MkdirAll(s.work, 0o700); err != nil {
+		return err
 	}
 	os.RemoveAll(filepath.Join(s.work, "downloads"))
 	os.RemoveAll(filepath.Join(s.work, "cache"))
 	os.RemoveAll(filepath.Join(s.work, "uploads"))
 	os.MkdirAll(filepath.Join(s.work, "downloads"), 0o700)
 	os.MkdirAll(filepath.Join(s.work, "uploads"), 0o700)
-	// Absturz-Marker aus dem Profil entfernen, sonst meckert Chromium beim Start
-	os.Remove(filepath.Join(s.profile, "SingletonLock"))
-	if err := hardenProfile(s.profile); err != nil {
+	if err := freshProfile(s.profile); err != nil {
 		return fmt.Errorf("profil: %w", err)
 	}
 
@@ -261,7 +257,11 @@ func (s *session) start() error {
 		if logf != nil {
 			logf.Close()
 		}
-		clearHistory(s.profile) // kein Verlauf zurücklassen
+		// Reste der Prozessgruppe beenden, dann nichts zurücklassen
+		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if err := wipeDir(s.profile); err != nil {
+			log.Printf("profil von %s nicht vollständig gelöscht: %v", s.user, err)
+		}
 		close(s.exited)
 		s.mu.Lock()
 		s.dead = true
@@ -873,7 +873,7 @@ func (s *session) kill() {
 		s.cmd.Process.Kill()
 	}
 	if s.exited != nil {
-		select { // warten, bis Chromium weg und der Verlauf gelöscht ist
+		select { // warten, bis Chromium weg und das Profil gelöscht ist
 		case <-s.exited:
 		case <-time.After(5 * time.Second):
 		}

@@ -6,65 +6,42 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"time"
 )
 
-// Dateien, in denen Chromium Passwörter und Formulardaten ablegt. Sie werden
-// bei jedem Start gelöscht – falls je etwas darin gelandet ist.
-var secretProfileFiles = []string{
-	"Login Data", "Login Data-journal",
-	"Login Data For Account", "Login Data For Account-journal",
-	"Web Data", "Web Data-journal",
-	"Affiliation Database", "Affiliation Database-journal",
-}
+// NASsurfer ist ein Notfall-Browser und soll nichts behalten: Das Profil
+// (Cookies, Anmeldungen, Verlauf, Website-Daten, Zwischenspeicher) lebt nur,
+// solange Chromium läuft. Es wird gelöscht, sobald Chromium endet, und
+// sicherheitshalber vor jedem Start. Favoriten liegen außerhalb des Profils.
 
-// Verlauf, Sitzungen, Vorschläge und Zwischenspeicher: NASsurfer ist ein
-// Notfall-Browser und soll nichts davon behalten. Gelöscht bei jedem Start und
-// jedes Mal, wenn Chromium endet. Favoriten liegen außerhalb des Profils;
-// Anmelde-Cookies bleiben, damit man angemeldet bleibt.
-var historyProfileFiles = []string{
-	"History", "History-journal",
-	"Visited Links",
-	"Top Sites", "Top Sites-journal",
-	"Shortcuts", "Shortcuts-journal",
-	"Network Action Predictor", "Network Action Predictor-journal",
-	"Favicons", "Favicons-journal",
-	"DIPS", "DIPS-journal",
-	"Current Session", "Current Tabs", "Last Session", "Last Tabs",
-	"Sessions", "Session Storage",
-	"Cache", "Code Cache", "GPUCache", "DawnGraphiteCache", "DawnWebGPUCache",
-}
-
-// clearHistory entfernt alles, woraus sich ablesen lässt, welche Seiten
-// besucht wurden.
-func clearHistory(profile string) {
-	def := filepath.Join(profile, "Default")
-	for _, f := range historyProfileFiles {
-		os.RemoveAll(filepath.Join(def, f))
+// wipeDir löscht einen Ordner vollständig. Gerade beendete Chromium-Prozesse
+// können kurz noch hineinschreiben, deshalb mehrere Versuche.
+func wipeDir(dir string) error {
+	var err error
+	for i := 0; i < 20; i++ {
+		if err = os.RemoveAll(dir); err == nil {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
+	return err
 }
 
-// hardenProfile schaltet Passwort-Manager, Autofill und Verlauf im Profil fest ab.
-// Anmelde-Cookies bleiben erhalten (die löscht "Anmeldungen und Verlauf löschen").
-func hardenProfile(profile string) error {
+// freshProfile legt ein leeres Profil an, in dem Passwort-Manager, Autofill
+// und Verlauf abgeschaltet sind.
+func freshProfile(profile string) error {
+	if err := wipeDir(profile); err != nil {
+		return err
+	}
 	def := filepath.Join(profile, "Default")
 	if err := os.MkdirAll(def, 0o700); err != nil {
 		return err
 	}
-	for _, f := range secretProfileFiles {
-		os.Remove(filepath.Join(def, f))
-	}
-	clearHistory(profile)
 	p := filepath.Join(def, "Preferences")
 	prefs := map[string]any{}
-	if b, err := os.ReadFile(p); err == nil {
-		json.Unmarshal(b, &prefs) // kaputte Datei: neu anlegen
-	}
 	sub := func(key string) map[string]any {
-		m, ok := prefs[key].(map[string]any)
-		if !ok {
-			m = map[string]any{}
-			prefs[key] = m
-		}
+		m := map[string]any{}
+		prefs[key] = m
 		return m
 	}
 	prefs["credentials_enable_service"] = false
@@ -89,9 +66,5 @@ func hardenProfile(profile string) error {
 	if err != nil {
 		return err
 	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p)
+	return os.WriteFile(p, b, 0o600)
 }

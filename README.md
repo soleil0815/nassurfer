@@ -24,7 +24,7 @@ router, printer, Proxmox, Docker tools, intranet pages.
 - language and time zone follow **your** browser
 - tabs, favorites (stored on the NAS), downloads list
 - copy & paste, downloads, file uploads and JavaScript dialogs work
-- **no history, no passwords:** only your favorites are kept
+- **closing deletes everything:** cookies, sign-ins and history – only your favorites are kept
 - **administrators only**
 - **receives updates:** new Chromium versions with security fixes arrive through Package
   Center – see [Automatic updates](#automatic-updates)
@@ -112,16 +112,18 @@ Good to know:
 - **Downloads** are first saved on the NAS; NASsurfer then asks whether to save them on
   your device. `⬇` lists the downloads of the current session so you can save them again.
   File uploads go the other way.
-- **No history.** NASsurfer is meant as an emergency browser and keeps no list of visited
-  pages: Chromium's history is switched off, and history, sessions, suggestions and cache
-  are deleted every time the browser on the NAS starts or quits. There is no "recently
-  opened" list either. Only your favorites are kept.
-- **Passwords are never stored.** Chromium's password manager and form autofill are
-  switched off, and any password/form data is deleted on every start. Sign-in cookies are
-  kept so you stay signed in; **⋯ → Delete sign-ins** removes the whole browser profile
-  (favorites are kept).
-- After **15 minutes** without use the browser on the NAS quits and frees its memory.
-  If the NASsurfer window is still open, the last page is loaded again when you continue.
+- **Closing deletes everything.** NASsurfer is meant as an emergency browser. When you
+  close the window, leave DSM or choose **⋯ → Quit browser and delete everything**, the
+  browser on the NAS quits and its whole profile is deleted: cookies, sign-ins, history,
+  website data and cache. The next time you start with an empty browser and sign in to
+  your devices again. Only your favorites are kept.
+- If NASsurfer is still open in another window of the same DSM user (e.g. on a second
+  device), the browser keeps running until the last window is closed.
+- If a window disappears without signing off (connection lost, computer asleep), the
+  browser quits after **15 minutes** and deletes everything, too.
+- **⋯ → Delete sign-ins** signs you out everywhere without closing the window.
+- **Passwords are never stored.** Chromium's password manager, form autofill and history
+  are switched off.
 
 ## How it works
 
@@ -155,7 +157,7 @@ DSM window (canvas, keyboard)  ──►  browser.cgi (checks the DSM sign-in, i
 - Every release is built by GitHub Actions and **tested end to end** before the package is
   attached: the `.spk` is installed like on DSM, started with the DSM start script and
   tested in a browser (typing, clipboard, dialogs, tabs, downloads, uploads, favorites,
-  language, and that no password ends up in the profile).
+  language, and that closing leaves no browser profile behind).
 - **Patchday:** on the second Tuesday of each month a workflow checks for a newer
   Chromium. If there is one, it builds, tests and publishes a new release automatically –
   only if all tests pass.

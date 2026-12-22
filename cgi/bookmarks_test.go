@@ -62,33 +62,68 @@ func TestBookmarks(t *testing.T) {
 	}
 }
 
-func TestHardenProfile(t *testing.T) {
-	dir := t.TempDir()
-	os.MkdirAll(filepath.Join(dir, "Default"), 0o700)
-	os.WriteFile(filepath.Join(dir, "Default", "Login Data"), []byte("x"), 0o600)
-	os.WriteFile(filepath.Join(dir, "Default", "History"), []byte("x"), 0o600)
-	os.MkdirAll(filepath.Join(dir, "Default", "Sessions"), 0o700)
-	os.WriteFile(filepath.Join(dir, "Default", "Cookies"), []byte("x"), 0o600)
-	os.WriteFile(filepath.Join(dir, "Default", "Preferences"), []byte(`{"homepage":"x","profile":{"name":"a"}}`), 0o600)
-	if err := hardenProfile(dir); err != nil {
+func TestFreshProfile(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "p")
+	os.MkdirAll(filepath.Join(dir, "Default", "Local Storage"), 0o700)
+	for _, f := range []string{"Login Data", "History", "Cookies", "Preferences", "Local Storage/x"} {
+		os.WriteFile(filepath.Join(dir, "Default", f), []byte(`{"homepage":"x"}`), 0o600)
+	}
+	if err := freshProfile(dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"Login Data", "History", "Sessions"} {
-		if _, err := os.Stat(filepath.Join(dir, "Default", f)); err == nil {
-			t.Errorf("%s not removed", f)
-		}
-	}
-	if _, err := os.Stat(filepath.Join(dir, "Default", "Cookies")); err != nil {
-		t.Error("Cookies must be kept (sign-ins)")
+	left, _ := os.ReadDir(filepath.Join(dir, "Default"))
+	if len(left) != 1 || left[0].Name() != "Preferences" {
+		t.Errorf("profile not empty: %v", left)
 	}
 	var p map[string]any
 	b, _ := os.ReadFile(filepath.Join(dir, "Default", "Preferences"))
 	json.Unmarshal(b, &p)
-	pr := p["profile"].(map[string]any)
-	if hi, _ := p["history"].(map[string]any); hi["saving_disabled"] != true {
-		t.Errorf("history saving not disabled: %s", b)
-	}
-	if p["credentials_enable_service"] != false || pr["password_manager_enabled"] != false || pr["name"] != "a" || p["homepage"] != "x" {
+	pr, _ := p["profile"].(map[string]any)
+	hi, _ := p["history"].(map[string]any)
+	if p["credentials_enable_service"] != false || pr["password_manager_enabled"] != false || hi["saving_disabled"] != true || p["homepage"] != nil {
 		t.Errorf("prefs: %s", b)
+	}
+}
+
+func TestCloseWindow(t *testing.T) {
+	m := newManager()
+	m.seen("a", "w1")
+	m.seen("a", "w2")
+	m.seen("b", "w3")
+	if m.closeWindow("a", "w1") {
+		t.Error("w2 is still open")
+	}
+	m.seen("a", "w1") // verspätete Anfrage zählt nicht mehr
+	if !m.closeWindow("a", "w2") {
+		t.Error("w2 was the last window")
+	}
+	if _, err := m.get("a", "w1", prefs{}); err != errWindowClosed {
+		t.Errorf("closed window must not start a browser: %v", err)
+	}
+	m.seen("a", "w4")
+	m.windows["a"]["w4"] = timeNow().Add(-2 * windowAlive) // Gerät weg, ohne sich abzumelden
+	m.seen("a", "w5")
+	if !m.closeWindow("a", "w5") {
+		t.Error("silent window must not keep the browser running")
+	}
+}
+
+func TestDropWipes(t *testing.T) {
+	t.Setenv("BS_VAR", t.TempDir())
+	m := newManager()
+	k := userKey("a")
+	for _, d := range []string{"profiles", "sessions", "bookmarks"} {
+		os.MkdirAll(filepath.Join(varDir(), d, k), 0o700)
+	}
+	if err := m.drop("a"); err != nil {
+		t.Fatal(err)
+	}
+	for d, want := range map[string]bool{"profiles": false, "sessions": false, "bookmarks": true} {
+		if _, err := os.Stat(filepath.Join(varDir(), d, k)); (err == nil) != want {
+			t.Errorf("%s: exists=%v, want %v", d, err == nil, want)
+		}
+	}
+	if len(m.starting) != 0 {
+		t.Error("drop must release the user")
 	}
 }

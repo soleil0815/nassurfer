@@ -38,7 +38,8 @@ case "$1" in
             is_running && kill -9 "$(cat "$PID")"
         fi
         rm -f "$PID"
-        rm -rf "$VAR/sessions"
+        # Cookies, Anmeldungen, Website-Daten: nichts bleibt liegen (Favoriten schon)
+        rm -rf "$VAR/sessions" "$VAR/profiles"
         STATE="/tmp/nassurfer-$(id -u)"
         [ -d "$STATE" ] && [ ! -L "$STATE" ] && rm -rf "$STATE"
         exit 0

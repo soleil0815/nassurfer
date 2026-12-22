@@ -52,6 +52,9 @@
         me.pressed = {};
         me.lastUrl = "";
         me.composing = false;
+        me.tok = "";
+        // Kennung dieses Fensters: Der Dienst beendet den Browser, wenn das letzte zugeht
+        me.win = Array.from(crypto.getRandomValues(new Uint8Array(12)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
         // Sprache und Zeitzone des eigenen Browsers an Chromium weitergeben
         var langs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "en-US"]).slice(0, 6);
         var tz = "";
@@ -85,7 +88,7 @@
     var P = NASsurferClient.prototype;
 
     P.url = function (op, extra, tok) {
-        return this.base + "browser.cgi?a=api&op=" + op + (extra || "") + "&t=" + encodeURIComponent(tok);
+        return this.base + "browser.cgi?a=api&op=" + op + "&win=" + this.win + (extra || "") + "&t=" + encodeURIComponent(tok);
     };
 
     // ---- Bild und Zustand ---------------------------------------------------
@@ -93,7 +96,8 @@
         var me = this, fails = 0;
         while (!me.closed) {
             try {
-                var tok = await me.o.getToken();
+                var tok = me.tok = await me.o.getToken();
+                if (me.closed) return;
                 var r = await fetch(me.url("poll", "&f=" + me.f + "&s=" + me.s + me.prefQuery, tok), { credentials: "same-origin", cache: "no-store" });
                 if (me.closed) return;
                 if (r.status === 401 && me.o.onTokenInvalid) { me.o.onTokenInvalid(); await sleep(500); continue; }
@@ -166,6 +170,7 @@
         me.queue = [];
         try {
             var tok = await me.o.getToken();
+            if (me.closed) return;
             await fetch(me.url("input", "", tok), {
                 method: "POST", credentials: "same-origin", cache: "no-store",
                 headers: { "Content-Type": "application/json" }, body: JSON.stringify(batch)
@@ -207,6 +212,8 @@
         var btnName = ["left", "middle", "right", "back", "forward"];
 
         me.h = {
+            // Browser-Tab geschlossen oder DSM verlassen
+            hide: function (e) { if (!e.persisted) me.close().catch(function () {}); },
             down: function (e) {
                 e.preventDefault();
                 ta.focus({ preventScroll: true });
@@ -242,6 +249,7 @@
         // Pointer statt Maus: liefert auch Bewegungen außerhalb, solange gedrückt
         c.addEventListener("mousedown", me.h.down);
         c.addEventListener("mousemove", me.h.move);
+        window.addEventListener("pagehide", me.h.hide);
         window.addEventListener("mouseup", me.h.upGuard = function (e) { if (me.mouseDown) { me.mouseDown = !!e.buttons; me.h.up(e); } });
         c.addEventListener("wheel", me.h.wheel, { passive: false });
         c.addEventListener("contextmenu", me.h.ctx);
@@ -324,7 +332,7 @@
 
     P.downloadUrl = async function (id) {
         var tok = await this.o.getToken();
-        return this.base + "browser.cgi?a=api&op=download&id=" + encodeURIComponent(id) + "&t=" + encodeURIComponent(tok);
+        return this.url("download", "&id=" + encodeURIComponent(id), tok);
     };
 
     P.tabNew = function (url) { this.send({ type: "tab_new", url: url || "" }, true); };
@@ -333,9 +341,19 @@
 
     P.reset = async function () { this.lastUrl = ""; await this.api("reset"); this.f = 0; this.s = 0; };
 
+    // Fenster zu: Der Browser auf der NAS endet und vergisst alles außer den
+    // Favoriten. keepalive, damit es auch beim Verlassen der DSM-Seite ankommt.
+    P.close = function (op) {
+        if (this.closed) return Promise.resolve();
+        this.closed = true;
+        if (!this.tok) return Promise.resolve();
+        return fetch(this.url(op || "close", "", this.tok), { method: "POST", credentials: "same-origin", cache: "no-store", keepalive: true });
+    };
+
     P.destroy = function () {
         var me = this, c = me.canvas, ta = me.ta;
-        me.closed = true;
+        me.close().catch(function () {});
+        window.removeEventListener("pagehide", me.h.hide);
         me.ro.disconnect();
         window.removeEventListener("mouseup", me.h.upGuard);
         c.removeEventListener("mousedown", me.h.down);
